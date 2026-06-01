@@ -1,0 +1,110 @@
+import streamlit as st
+import pandas as pd
+import os
+
+# Configuración de página
+st.set_page_config(page_title="Cochinita Control", layout="wide")
+
+# Archivos para guardar datos
+COMPRAS_FILE = "compras.csv"
+VENTAS_FILE = "ventas.csv"
+
+# Inicializar archivos si no existen
+for file in [COMPRAS_FILE, VENTAS_FILE]:
+    if not os.path.exists(file):
+        pd.DataFrame().to_csv(file, index=False)
+
+def guardar_datos(df, file):
+    df.to_csv(file, index=False)
+
+# --- LISTA DE INGREDIENTES ---
+ingredientes_lista = [
+    "Carne de Cerdo", "Manteca", "Hoja de Plátano", "Achiote", 
+    "Papel Aluminio", "Jitomate", "Cebolla Morada", "Canela", 
+    "Pimienta", "Sal", "Ajo", "Comino", "Clavo", "Orégano", 
+    "Naranja", "Vinagre", "Tortillas"
+]
+
+st.title("🐖 Control de Cochinita Pibil")
+
+menu = st.sidebar.selectbox("Menú", ["Dashboard", "Compras (Insumos)", "Ventas"])
+
+# --- MÓDULO DE COMPRAS ---
+if menu == "Compras (Insumos)":
+    st.header("🛒 Registro de Compras")
+    
+    with st.form("form_compras"):
+        col1, col2, col3 = st.columns(3)
+        ingrediente = col1.selectbox("Ingrediente", ingredientes_lista)
+        cant = col2.number_input("Cantidad (Kg/L/Pza)", min_value=0.01)
+        p_total = col3.number_input("Precio Total Pagado $", min_value=1.0)
+        submit = st.form_submit_button("Registrar Compra")
+        
+    if submit:
+        u_price = p_total / cant
+        nueva_compra = pd.DataFrame([{
+            "Fecha": pd.Timestamp.now().strftime("%Y-%m-%d"),
+            "Ingrediente": ingrediente,
+            "Cantidad": cant,
+            "Total": p_total,
+            "Unitario": round(u_price, 2)
+        }])
+        df_c = pd.read_csv(COMPRAS_FILE)
+        df_c = pd.concat([df_c, nueva_compra], ignore_index=True)
+        guardar_datos(df_c, COMPRAS_FILE)
+        st.success(f"Registrado: 1 unidad de {ingrediente} sale en ${u_price:.2f}")
+
+    st.subheader("Historial de Compras")
+    st.dataframe(pd.read_csv(COMPRAS_FILE), use_container_width=True)
+
+# --- MÓDULO DE VENTAS ---
+elif menu == "Ventas":
+    st.header("💰 Registro de Ventas")
+    
+    with st.form("form_ventas"):
+        p_venta = st.number_input("Precio de Venta ($)", value=380.0)
+        c_vendida = st.number_input("Cantidad Vendida (Kilos/Ordenes)", min_value=0.1)
+        submit_v = st.form_submit_button("Registrar Venta")
+        
+    if submit_v:
+        nueva_venta = pd.DataFrame([{
+            "Fecha": pd.Timestamp.now().strftime("%Y-%m-%d"),
+            "Precio_U": p_venta,
+            "Cantidad": c_vendida,
+            "Total": p_venta * c_vendida
+        }])
+        df_v = pd.read_csv(VENTAS_FILE)
+        df_v = pd.concat([df_v, nueva_venta], ignore_index=True)
+        guardar_datos(df_v, VENTAS_FILE)
+        st.success("Venta guardada")
+
+    st.subheader("Historial de Ventas")
+    st.dataframe(pd.read_csv(VENTAS_FILE), use_container_width=True)
+
+# --- DASHBOARD (INTELIGENCIA) ---
+else:
+    st.header("📊 Dashboard de Producción")
+    df_c = pd.read_csv(COMPRAS_FILE)
+    df_v = pd.read_csv(VENTAS_FILE)
+    
+    if not df_c.empty and not df_v.empty:
+        # Lógica de Aprendizaje
+        carne_comprada = df_c[df_c['Ingrediente'] == "Carne de Cerdo"]['Cantidad'].sum()
+        total_vendido = df_v['Cantidad'].sum()
+        
+        # Rendimiento: Cuánta venta sale de 1kg de carne cruda
+        rendimiento = total_vendido / carne_comprada if carne_comprada > 0 else 0
+        
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Carne Comprada Total", f"{carne_comprada} Kg")
+        c2.metric("Total Vendido", f"{total_vendido} Kg/Pza")
+        c3.metric("Factor de Rendimiento", f"{rendimiento:.2f}")
+        
+        st.info(f"💡 El sistema ha aprendido que por cada kilo de carne que compras, produces {rendimiento:.2f} unidades de venta.")
+        
+        # Financiero
+        gastos = df_c['Total'].sum()
+        ingresos = df_v['Total'].sum()
+        st.subheader(f"Utilidad Total: ${ingresos - gastos:.2f}")
+    else:
+        st.warning("Registra compras y ventas para empezar a analizar la producción.")
